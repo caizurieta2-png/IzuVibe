@@ -1,0 +1,45 @@
+name: IzuVibe - DJ y remix iOS 2.0
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - name: Comprobar y extraer IzuVibe 2.0
+        run: |
+          shasum -a 256 -c IzuVibe_iOS_Fuente_v2.0.zip.sha256
+          python3 - <<'PY'
+          import pathlib, zipfile
+          target = pathlib.Path('source').resolve()
+          with zipfile.ZipFile('IzuVibe_iOS_Fuente_v2.0.zip') as bundle:
+              for entry in bundle.namelist():
+                  if not (target/entry).resolve().is_relative_to(target):
+                      raise ValueError('Ruta no válida')
+              bundle.extractall(target)
+          PY
+      - uses: maxim-lobanov/setup-xcode@v1.7.0
+        with:
+          xcode-version: latest-stable
+      - uses: actions/cache@v4
+        with:
+          path: source/IzuVibe_iOS/build/ffmpeg-kit-xcframeworks
+          key: izuvibe-source-ffmpeg-v9.0.0-arm64-sim-openssl-${{ runner.os }}
+      - name: Compilar y verificar Daniela en el IPA
+        working-directory: source/IzuVibe_iOS
+        run: bash ./build_izuvibe.sh
+        env:
+          FFMPEG_KIT_TAG: v9.0.0
+          CURRENT_PROJECT_VERSION: ${{ github.run_number }}
+          MARKETING_VERSION: 2.0.0
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: IzuVibe-iOS-2.0-sin-firmar
+          path: |
+            source/IzuVibe_iOS/build/IzuVibe.ipa
+            source/IzuVibe_iOS/build/IzuVibe.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
